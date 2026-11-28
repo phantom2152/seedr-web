@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { useFolders, type FolderItem } from "../hooks/useFolders";
+import type { ConfirmDialogHandle } from "./ConfirmDialog";
+import type { Notify } from "./ToastContainer";
 
 type Breadcrumb = {
   id: number;
@@ -11,6 +13,8 @@ type Breadcrumb = {
 type FolderBrowserProps = {
   onUnauthorized: () => void;
   refreshSignal: number;
+  confirm: ConfirmDialogHandle["confirm"];
+  notify: Notify;
 };
 
 type EntryActionsProps = {
@@ -24,6 +28,8 @@ type EntryActionsProps = {
   onUnauthorized: () => void;
   onDeleted: (type: "file" | "folder", id: number, size: number) => void;
   onNotFound: () => void;
+  confirm: ConfirmDialogHandle["confirm"];
+  notify: Notify;
 };
 
 function EntryActions({
@@ -37,6 +43,8 @@ function EntryActions({
   onUnauthorized,
   onDeleted,
   onNotFound,
+  confirm,
+  notify,
 }: EntryActionsProps) {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -87,6 +95,7 @@ function EntryActions({
       }
       if (clipboardWriteSucceeded) {
         setCopied(true);
+        notify("Link copied.");
         return;
       }
 
@@ -96,9 +105,10 @@ function EntryActions({
         }
         await navigator.clipboard.writeText(url);
         setCopied(true);
+        notify("Link copied.");
       } catch {
         setManualUrl(url);
-        setMessage("Copy the link from the field below.");
+        setMessage("Clipboard unavailable. Copy the link from the field below.");
       }
     } catch (cause: unknown) {
       rejectClipboard?.(cause);
@@ -108,8 +118,13 @@ function EntryActions({
       }
       if (cause instanceof ApiError && cause.status === 404) {
         onNotFound();
+        notify(`${type === "folder" ? "Folder" : "File"} no longer exists.`, "error");
+        return;
       }
-      setMessage(cause instanceof Error ? cause.message : "Unable to create link");
+      notify(
+        cause instanceof Error ? cause.message : "Unable to create link",
+        "error",
+      );
     } finally {
       setWorking(false);
     }
@@ -120,7 +135,7 @@ function EntryActions({
       type === "folder"
         ? `Delete "${name}" and everything inside it?`
         : `Delete "${name}"?`;
-    if (!window.confirm(confirmation)) {
+    if (!(await confirm(confirmation, `Delete ${type}`))) {
       return;
     }
 
@@ -131,6 +146,7 @@ function EntryActions({
     try {
       await api<{ ok: true }>(deleteEndpoint, { method: "DELETE" });
       onDeleted(type, id, size);
+      notify(`Deleted "${name}".`);
     } catch (cause: unknown) {
       if (cause instanceof ApiError && cause.status === 401) {
         onUnauthorized();
@@ -138,9 +154,13 @@ function EntryActions({
       }
       if (cause instanceof ApiError && cause.status === 404) {
         onNotFound();
+        notify(`${type === "folder" ? "Folder" : "File"} no longer exists.`, "error");
         return;
       }
-      setMessage(cause instanceof Error ? cause.message : "Unable to delete");
+      notify(
+        cause instanceof Error ? cause.message : "Unable to delete",
+        "error",
+      );
     } finally {
       setWorking(false);
     }
@@ -193,10 +213,15 @@ function EntryActions({
 export default function FolderBrowser({
   onUnauthorized,
   refreshSignal,
+  confirm,
+  notify,
 }: FolderBrowserProps) {
   const [path, setPath] = useState<Breadcrumb[]>([]);
   const currentFolderId = path.length > 0 ? path[path.length - 1]!.id : null;
-  const handleFolderNotFound = useCallback(() => setPath([]), []);
+  const handleFolderNotFound = useCallback(() => {
+    notify("Folder no longer exists.", "error");
+    setPath([]);
+  }, [notify]);
   const folderState = useFolders(
     currentFolderId,
     onUnauthorized,
@@ -327,6 +352,8 @@ export default function FolderBrowser({
                   onDeleted={removeDeletedItem}
                   onNotFound={folderState.clearAndReload}
                   onUnauthorized={onUnauthorized}
+                  confirm={confirm}
+                  notify={notify}
                   size={folder.size}
                   type="folder"
                 />
@@ -354,6 +381,8 @@ export default function FolderBrowser({
                   onDeleted={removeDeletedItem}
                   onNotFound={folderState.clearAndReload}
                   onUnauthorized={onUnauthorized}
+                  confirm={confirm}
+                  notify={notify}
                   size={file.size}
                   type="file"
                 />

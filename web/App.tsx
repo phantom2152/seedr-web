@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Login from "./components/Login";
+import ConfirmDialog, {
+  type ConfirmDialogHandle,
+} from "./components/ConfirmDialog";
 import FolderBrowser from "./components/FolderBrowser";
 import MagnetForm from "./components/MagnetForm";
 import TaskList from "./components/TaskList";
+import ToastContainer, {
+  type ToastItem,
+  type ToastKind,
+} from "./components/ToastContainer";
 import { ApiError, api } from "./lib/api";
 import { useTasks } from "./hooks/useTasks";
 
@@ -12,8 +19,37 @@ export default function App() {
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const nextToastId = useRef(0);
+  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const confirmDialogRef = useRef<ConfirmDialogHandle>(null);
   const handleUnauthorized = useCallback(
     () => setAuthState("unauthenticated"),
+    [],
+  );
+  const notify = useCallback((message: string, kind: ToastKind = "success") => {
+    const id = ++nextToastId.current;
+    setToasts((current) => [...current, { id, message, kind }]);
+    if (kind === "success") {
+      const timer = setTimeout(() => {
+        setToasts((current) => current.filter((toast) => toast.id !== id));
+        toastTimers.current.delete(id);
+      }, 3000);
+      toastTimers.current.set(id, timer);
+    }
+  }, []);
+  const dismissToast = useCallback((id: number) => {
+    const timer = toastTimers.current.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      toastTimers.current.delete(id);
+    }
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+  }, []);
+  const confirmAction = useCallback(
+    (message: string, confirmLabel?: string) =>
+      confirmDialogRef.current?.confirm(message, confirmLabel) ??
+      Promise.resolve(false),
     [],
   );
   const taskState = useTasks(
@@ -48,6 +84,27 @@ export default function App() {
     };
   }, []);
 
+  useEffect(
+    () => () => {
+      for (const timer of toastTimers.current.values()) {
+        clearTimeout(timer);
+      }
+      toastTimers.current.clear();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (authState !== "unauthenticated") {
+      return;
+    }
+    for (const timer of toastTimers.current.values()) {
+      clearTimeout(timer);
+    }
+    toastTimers.current.clear();
+    setToasts([]);
+  }, [authState]);
+
   async function logout() {
     setError("");
     setLoggingOut(true);
@@ -58,7 +115,7 @@ export default function App() {
       if (error instanceof ApiError && error.status === 401) {
         setAuthState("unauthenticated");
       } else {
-        setError(error instanceof Error ? error.message : "Logout failed");
+        notify(error instanceof Error ? error.message : "Logout failed", "error");
       }
     } finally {
       setLoggingOut(false);
@@ -101,11 +158,14 @@ export default function App() {
         </button>
       </header>
       <MagnetForm
+        notify={notify}
         onAdded={taskState.onAdded}
         onUnauthorized={handleUnauthorized}
       />
       <TaskList
+        confirm={confirmAction}
         loading={taskState.loading}
+        notify={notify}
         onCancel={taskState.cancelTask}
         onRetry={taskState.retry}
         requestError={taskState.requestError}
@@ -113,6 +173,8 @@ export default function App() {
         warning={taskState.warning}
       />
       <FolderBrowser
+        confirm={confirmAction}
+        notify={notify}
         onUnauthorized={handleUnauthorized}
         refreshSignal={taskState.completionVersion}
       />
@@ -124,6 +186,8 @@ export default function App() {
           {error}
         </p>
       )}
+      <ConfirmDialog ref={confirmDialogRef} />
+      <ToastContainer onDismiss={dismissToast} toasts={toasts} />
     </main>
   );
 }

@@ -255,6 +255,13 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
       setTasks(tasksRef.current);
       reloadRef.current();
     } catch (error: unknown) {
+      if (error instanceof ApiError && error.status === 404) {
+        cancelledIdsRef.current.add(id);
+        tasksRef.current = tasksRef.current.filter((task) => task.id !== id);
+        runningIdsRef.current.delete(id);
+        vanishedWhileCancellingRef.current.delete(id);
+        setTasks(tasksRef.current);
+      }
       if (vanishedWhileCancellingRef.current.has(id)) {
         setWarning("A running task disappeared before it finished.");
         vanishedWhileCancellingRef.current.delete(id);

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { formatBytes } from "../lib/format";
 import type { Task } from "../hooks/useTasks";
+import { ApiError } from "../lib/api";
+import type { Notify } from "./ToastContainer";
 
 type TaskListProps = {
   tasks: Task[];
@@ -9,6 +11,8 @@ type TaskListProps = {
   requestError: string;
   onRetry: () => void;
   onCancel: (id: number) => Promise<void>;
+  confirm: (message: string, confirmLabel?: string) => Promise<boolean>;
+  notify: Notify;
 };
 
 export default function TaskList({
@@ -18,22 +22,34 @@ export default function TaskList({
   requestError,
   onRetry,
   onCancel,
+  confirm,
+  notify,
 }: TaskListProps) {
-  const [cancelError, setCancelError] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const visibleTasks = tasks.filter((task) => task.state !== "finished");
 
   async function cancel(task: Task) {
-    if (!window.confirm(`Cancel "${task.name ?? "this task"}"?`)) {
+    if (!(await confirm(`Cancel "${task.name ?? "this task"}"?`, "Cancel task"))) {
       return;
     }
 
-    setCancelError("");
     setCancellingId(task.id);
     try {
       await onCancel(task.id);
+      notify(`Task cancelled: ${task.name ?? task.id}`);
     } catch (error: unknown) {
-      setCancelError(error instanceof Error ? error.message : "Unable to cancel task");
+      if (error instanceof ApiError && error.status === 401) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 404) {
+        notify("Task no longer exists.", "error");
+        onRetry();
+        return;
+      }
+      notify(
+        error instanceof Error ? error.message : "Unable to cancel task",
+        "error",
+      );
     } finally {
       setCancellingId(null);
     }
@@ -61,11 +77,6 @@ export default function TaskList({
             retry
           </button>
         </div>
-      )}
-      {cancelError && (
-        <p className="mb-4 text-sm text-red-400" role="alert">
-          {cancelError}
-        </p>
       )}
       {visibleTasks.length > 0 && (
         <ul className="divide-y divide-neutral-800 border-y border-neutral-800">

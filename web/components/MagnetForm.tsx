@@ -1,22 +1,26 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../lib/api";
 import type { AddedTask } from "../hooks/useTasks";
+import type { Notify } from "./ToastContainer";
 
 type MagnetFormProps = {
   onUnauthorized: () => void;
   onAdded: (task: AddedTask) => void;
+  notify: Notify;
 };
 
-export default function MagnetForm({ onUnauthorized, onAdded }: MagnetFormProps) {
+export default function MagnetForm({
+  onUnauthorized,
+  onAdded,
+  notify,
+}: MagnetFormProps) {
   const [magnet, setMagnet] = useState("");
   const [error, setError] = useState("");
-  const [title, setTitle] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setTitle("");
     setSubmitting(true);
 
     try {
@@ -25,15 +29,21 @@ export default function MagnetForm({ onUnauthorized, onAdded }: MagnetFormProps)
         body: JSON.stringify({ magnet }),
       });
       setMagnet("");
-      setTitle(task.title);
       onAdded(task);
+      notify(`Torrent added: ${task.title}`);
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized();
         return;
       }
 
-      setError(error instanceof Error ? error.message : "Unable to add magnet");
+      const message =
+        error instanceof Error ? error.message : "Unable to add magnet";
+      if (error instanceof ApiError && error.status === 400) {
+        setError(message);
+      } else {
+        notify(message, "error");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -63,11 +73,6 @@ export default function MagnetForm({ onUnauthorized, onAdded }: MagnetFormProps)
       {error && (
         <p className="mt-4 text-sm text-red-400" role="alert">
           {error}
-        </p>
-      )}
-      {title && (
-        <p className="mt-4 text-sm text-neutral-300" role="status">
-          Added: {title}
         </p>
       )}
     </section>
