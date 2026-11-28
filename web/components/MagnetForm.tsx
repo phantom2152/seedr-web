@@ -1,18 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../lib/api";
+import type { AddedTask } from "../hooks/useTasks";
 
 type MagnetFormProps = {
   onUnauthorized: () => void;
+  onAdded: (task: AddedTask) => void;
 };
 
-type AddedTask = {
-  ok: true;
-  id: number;
-  title: string;
-  hash: string;
-};
-
-export default function MagnetForm({ onUnauthorized }: MagnetFormProps) {
+export default function MagnetForm({ onUnauthorized, onAdded }: MagnetFormProps) {
   const [magnet, setMagnet] = useState("");
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
@@ -31,6 +26,7 @@ export default function MagnetForm({ onUnauthorized }: MagnetFormProps) {
       });
       setMagnet("");
       setTitle(task.title);
+      onAdded(task);
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized();

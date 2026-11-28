@@ -22,6 +22,23 @@ export type SeedrAddTaskResponse = {
   torrent_hash: string;
 };
 
+export type SeedrTask = {
+  id: number | string;
+  name?: string | null;
+  state?: string | null;
+  progress?: number | null;
+  size?: number | null;
+  error?: string | null;
+  folder_created_id?: number | string | null;
+  torrent_payload?: {
+    hash?: string | null;
+  } | null;
+};
+
+export type SeedrTasksResponse = {
+  tasks: SeedrTask[];
+};
+
 export type SeedrErrorResponse = {
   status_code?: number;
   reason_phrase?: string;

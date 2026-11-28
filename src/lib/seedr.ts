@@ -1,6 +1,7 @@
 import type {
   SeedrAddTaskResponse,
   SeedrErrorResponse,
+  SeedrTasksResponse,
   SeedrUserResponse,
 } from "../types";
 
@@ -34,7 +35,7 @@ function isSeedrErrorResponse(value: unknown): value is SeedrErrorResponse {
 async function request<T>(
   token: string,
   path: string,
-  options: { method?: "GET" | "POST"; body?: unknown } = {},
+  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -91,6 +92,16 @@ export function createSeedrClient(token: string) {
         method: "POST",
         body: { torrent_magnet: magnet, folder_id: 0 },
       });
+    },
+    listTasks(): Promise<SeedrTasksResponse> {
+      return request<SeedrTasksResponse>(token, "/tasks");
+    },
+    deleteTask(id: number): Promise<{ success: boolean }> {
+      return request<{ success: boolean }>(
+        token,
+        `/tasks/${encodeURIComponent(String(id))}`,
+        { method: "DELETE" },
+      );
     },
   };
 }

@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Login from "./components/Login";
 import MagnetForm from "./components/MagnetForm";
+import TaskList from "./components/TaskList";
 import { ApiError, api } from "./lib/api";
+import { useTasks } from "./hooks/useTasks";
 
 type AuthState = "loading" | "unauthenticated" | "authenticated" | "error";
 
@@ -9,6 +11,14 @@ export default function App() {
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const handleUnauthorized = useCallback(
+    () => setAuthState("unauthenticated"),
+    [],
+  );
+  const taskState = useTasks(
+    authState === "authenticated",
+    handleUnauthorized,
+  );
 
   useEffect(() => {
     let active = true;
@@ -89,7 +99,18 @@ export default function App() {
           {loggingOut ? "Signing out..." : "Logout"}
         </button>
       </header>
-      <MagnetForm onUnauthorized={() => setAuthState("unauthenticated")} />
+      <MagnetForm
+        onAdded={taskState.onAdded}
+        onUnauthorized={handleUnauthorized}
+      />
+      <TaskList
+        loading={taskState.loading}
+        onCancel={taskState.cancelTask}
+        onRetry={taskState.retry}
+        requestError={taskState.requestError}
+        tasks={taskState.tasks}
+        warning={taskState.warning}
+      />
       {error && (
         <p
           className="mx-auto mt-6 w-full max-w-3xl text-sm text-red-400"
