@@ -39,6 +39,22 @@ export type SeedrTasksResponse = {
   tasks: SeedrTask[];
 };
 
+export type SeedrFolderContentsResponse = {
+  id: number | string;
+  folders: Array<{
+    id: number | string;
+    path: string;
+    size: number;
+  }>;
+  files: Array<{
+    id: number | string;
+    name: string;
+    size: number;
+  }>;
+  space_used: number;
+  space_max: number;
+};
+
 export type SeedrErrorResponse = {
   status_code?: number;
   reason_phrase?: string;

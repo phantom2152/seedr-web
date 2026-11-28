@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Login from "./components/Login";
+import FolderBrowser from "./components/FolderBrowser";
 import MagnetForm from "./components/MagnetForm";
 import TaskList from "./components/TaskList";
 import { ApiError, api } from "./lib/api";
@@ -110,6 +111,10 @@ export default function App() {
         requestError={taskState.requestError}
         tasks={taskState.tasks}
         warning={taskState.warning}
+      />
+      <FolderBrowser
+        onUnauthorized={handleUnauthorized}
+        refreshSignal={taskState.completionVersion}
       />
       {error && (
         <p

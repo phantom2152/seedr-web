@@ -35,6 +35,7 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
   const [loading, setLoading] = useState(false);
   const [warning, setWarning] = useState("");
   const [requestError, setRequestError] = useState("");
+  const [completionVersion, setCompletionVersion] = useState(0);
   const pendingAddedRef = useRef<PendingAddedTask[]>([]);
   const runningIdsRef = useRef(new Set<number>());
   const cancelledIdsRef = useRef(new Set<number>());
@@ -65,6 +66,8 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
     let immediateQueued = false;
     let authRejected = false;
     let consecutiveFailures = 0;
+    let taskStates = new Map<number, string | null>();
+    let hasLoadedTasks = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     function shouldPoll() {
@@ -120,6 +123,7 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
         setRequestError("");
         const nextTasks = response.tasks;
         const nextIds = new Set(nextTasks.map((task) => task.id));
+        let completedTask = false;
 
         for (const id of runningIdsRef.current) {
           if (!nextIds.has(id) && !cancelledIdsRef.current.has(id)) {
@@ -131,14 +135,28 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
           }
         }
 
+        if (hasLoadedTasks) {
+          for (const task of nextTasks) {
+            if (
+              task.state === "finished" &&
+              taskStates.get(task.id) === "running"
+            ) {
+              completedTask = true;
+            }
+          }
+        }
+
         const pending: PendingAddedTask[] = [];
         for (const added of pendingAddedRef.current) {
           const hash = added.hash.toLowerCase();
-          const foundByHash =
-            hash.length > 0 &&
-            nextTasks.some((task) => task.hash?.toLowerCase() === hash);
-          const found = foundByHash || nextTasks.some((task) => task.id === added.id);
-          if (found) {
+          const foundTask =
+            (hash.length > 0 &&
+              nextTasks.find((task) => task.hash?.toLowerCase() === hash)) ||
+            nextTasks.find((task) => task.id === added.id);
+          if (foundTask) {
+            if (foundTask.state === "finished") {
+              completedTask = true;
+            }
             continue;
           }
 
@@ -157,8 +175,15 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
             .filter((task) => task.state === "running")
             .map((task) => task.id),
         );
+        taskStates = new Map(
+          nextTasks.map((task) => [task.id, task.state]),
+        );
+        hasLoadedTasks = true;
         tasksRef.current = nextTasks;
         setTasks(nextTasks);
+        if (completedTask) {
+          setCompletionVersion((version) => version + 1);
+        }
       } catch (error: unknown) {
         if (!active) {
           return;
@@ -248,6 +273,7 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
     loading,
     warning,
     requestError,
+    completionVersion,
     onAdded,
     cancelTask,
     retry: () => reloadRef.current(),

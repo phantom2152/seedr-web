@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { createSeedrClient, SeedrApiError } from "../lib/seedr";
+import { seedrErrorResponse } from "../lib/seedr-error-response";
 import type { Env, SeedrTask } from "../types";
 
 const tasksRoutes = new Hono<Env>();
@@ -49,10 +50,7 @@ tasksRoutes.get("/", async (c) => {
       throw error;
     }
 
-    return c.json(
-      { error: "Seedr API request failed" },
-      error.status === 404 ? 404 : 502,
-    );
+    return seedrErrorResponse(c, error);
   }
 });
 
@@ -115,10 +113,7 @@ tasksRoutes.post("/", async (c) => {
       return c.json({ error: "Invalid magnet link" }, 400);
     }
 
-    return c.json(
-      { error: "Seedr API request failed" },
-      error.status === 404 ? 404 : 502,
-    );
+    return seedrErrorResponse(c, error);
   }
 });
 
@@ -145,10 +140,7 @@ tasksRoutes.delete("/:id", async (c) => {
       throw error;
     }
 
-    return c.json(
-      { error: "Seedr API request failed" },
-      error.status === 404 ? 404 : 502,
-    );
+    return seedrErrorResponse(c, error);
   }
 });
 

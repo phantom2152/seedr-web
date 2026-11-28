@@ -1,6 +1,7 @@
 import type {
   SeedrAddTaskResponse,
   SeedrErrorResponse,
+  SeedrFolderContentsResponse,
   SeedrTasksResponse,
   SeedrUserResponse,
 } from "../types";
@@ -101,6 +102,15 @@ export function createSeedrClient(token: string) {
         token,
         `/tasks/${encodeURIComponent(String(id))}`,
         { method: "DELETE" },
+      );
+    },
+    getRoot(): Promise<SeedrFolderContentsResponse> {
+      return request<SeedrFolderContentsResponse>(token, "/fs/root/contents");
+    },
+    getFolder(id: number): Promise<SeedrFolderContentsResponse> {
+      return request<SeedrFolderContentsResponse>(
+        token,
+        `/fs/folder/${encodeURIComponent(String(id))}/contents`,
       );
     },
   };
