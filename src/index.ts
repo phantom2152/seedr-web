@@ -1,41 +1,9 @@
-import { serve } from "bun";
-import index from "./index.html";
+import { Hono } from "hono";
+import type { Env } from "./types";
 
-const server = serve({
-  routes: {
-    // Serve index.html for all unmatched routes.
-    "/*": index,
+const app = new Hono<Env>();
 
-    "/api/hello": {
-      GET() {
-        return Response.json({
-          message: "Hello, world!",
-          method: "GET",
-        });
-      },
-      PUT() {
-        return Response.json({
-          message: "Hello, world!",
-          method: "PUT",
-        });
-      },
-    },
+app.get("/api/health", (c) => c.json({ ok: true }));
+app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
-    "/api/hello/:name": (req) => {
-      const name = req.params.name;
-      return Response.json({
-        message: `Hello, ${name}!`,
-      });
-    },
-  },
-
-  development: process.env.NODE_ENV !== "production" && {
-    // Enable browser hot reloading in development
-    hmr: true,
-
-    // Echo console logs from the browser to the server
-    console: true,
-  },
-});
-
-console.log(`🚀 Server running at ${server.url}`);
+export default app;

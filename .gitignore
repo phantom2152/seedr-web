@@ -1,9 +1,11 @@
 # dependencies (bun install)
 node_modules
+.wrangler
 
 # output
 out
 dist
+.dev.vars
 *.tgz
 
 # code coverage

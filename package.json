@@ -1,16 +1,17 @@
 {
-  "name": "bun-react-template",
+  "name": "seedr-web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/index.ts",
-    "start": "NODE_ENV=production bun src/index.ts",
+    "dev": "wrangler dev",
     "build": "bun run build.ts",
+    "deploy": "wrangler deploy",
     "typecheck": "bun check"
   },
   "dependencies": {
     "bun-plugin-tailwind": "^0.1.2",
+    "hono": "^4.13.23",
     "react": "^19",
     "react-dom": "^19",
     "tailwindcss": "^4.1.11"

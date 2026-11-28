@@ -5,19 +5,22 @@ import path from "node:path";
 const outdir = path.join(process.cwd(), "dist");
 await rm(outdir, { recursive: true, force: true });
 
-const entrypoints = [...new Bun.Glob("src/**/*.html").scanSync()];
-
 const result = await Bun.build({
-  entrypoints,
+  entrypoints: ["web/index.html"],
   outdir,
+  publicPath: "/",
   plugins: [tailwind],
   minify: true,
   target: "browser",
-  sourcemap: "linked",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
   },
 });
+
+if (!result.success) {
+  console.error(...result.logs);
+  process.exit(1);
+}
 
 for (const output of result.outputs) {
   console.log(

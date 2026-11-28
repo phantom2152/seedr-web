@@ -1,29 +1,31 @@
-# bun-react-tailwind-template
+# seedr-web
 
-To install dependencies:
+Install dependencies:
 
 ```bash
 bun install
 ```
 
-To start a development server:
+Create a local variables file from the example and fill in values as needed:
 
 ```bash
-bun dev
+cp .dev.vars.example .dev.vars
 ```
 
-To run for production:
+Start the local Cloudflare Worker:
 
 ```bash
-bun start
+bun run dev
 ```
 
-To type check:
+Deploy:
 
 ```bash
-bun check
+bun run deploy
 ```
 
-Run `bun fmt` to format the code.
+Run the TypeScript check:
 
-This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+```bash
+bun run typecheck
+```
