@@ -36,7 +36,10 @@ function isSeedrErrorResponse(value: unknown): value is SeedrErrorResponse {
 async function request<T>(
   token: string,
   path: string,
-  options: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {},
+  options: {
+    method?: "GET" | "POST" | "PUT" | "DELETE";
+    body?: unknown;
+  } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -111,6 +114,36 @@ export function createSeedrClient(token: string) {
       return request<SeedrFolderContentsResponse>(
         token,
         `/fs/folder/${encodeURIComponent(String(id))}/contents`,
+      );
+    },
+    getFileUrl(id: number): Promise<{ url: string }> {
+      return request<{ url: string }>(
+        token,
+        `/download/file/${encodeURIComponent(String(id))}/url`,
+      );
+    },
+    createArchive(folderId: number): Promise<{ url: string }> {
+      return request<{ success: boolean; uniq: string; url: string }>(
+        token,
+        `/download/archive/init/${crypto.randomUUID()}`,
+        {
+          method: "PUT",
+          body: { archive_arr: [{ type: "folder", id: folderId }] },
+        },
+      );
+    },
+    deleteFile(id: number): Promise<{ success: boolean }> {
+      return request<{ success: boolean }>(
+        token,
+        `/fs/file/${encodeURIComponent(String(id))}`,
+        { method: "DELETE" },
+      );
+    },
+    deleteFolder(id: number): Promise<{ success: boolean }> {
+      return request<{ success: boolean }>(
+        token,
+        `/fs/folder/${encodeURIComponent(String(id))}`,
+        { method: "DELETE" },
       );
     },
   };
