@@ -16,7 +16,7 @@ type ConfirmRequest = {
   confirmLabel: string;
 };
 
-const ConfirmDialog = forwardRef<ConfirmDialogHandle, Record<string, never>>(
+const ConfirmDialog = forwardRef<ConfirmDialogHandle>(
   function ConfirmDialog(_props, ref) {
     const dialogRef = useRef<HTMLDialogElement>(null);
     const resolverRef = useRef<((confirmed: boolean) => void) | null>(null);
