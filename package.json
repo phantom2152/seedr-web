@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "bun run build.ts",
-    "deploy": "wrangler deploy",
+    "deploy": "wrangler deploy --secrets-file .prod.vars",
     "typecheck": "bun check"
   },
   "dependencies": {
