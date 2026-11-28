@@ -1,28 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { formatBytes } from "../lib/format";
-
-type FolderItem = {
-  id: number;
-  name: string;
-  size: number;
-};
-
-type FileItem = {
-  id: number;
-  name: string;
-  size: number;
-};
-
-type FolderContents = {
-  id: number;
-  folders: FolderItem[];
-  files: FileItem[];
-  space: {
-    used: number;
-    max: number;
-  };
-};
+import { useFolders, type FolderItem } from "../hooks/useFolders";
 
 type Breadcrumb = {
   id: number;
@@ -37,21 +16,27 @@ type FolderBrowserProps = {
 type EntryActionsProps = {
   name: string;
   type: "file" | "folder";
+  id: number;
+  size: number;
   linkEndpoint: string;
   linkMethod: "GET" | "POST";
   deleteEndpoint: string;
   onUnauthorized: () => void;
-  onDeleted: () => void;
+  onDeleted: (type: "file" | "folder", id: number, size: number) => void;
+  onNotFound: () => void;
 };
 
 function EntryActions({
   name,
   type,
+  id,
+  size,
   linkEndpoint,
   linkMethod,
   deleteEndpoint,
   onUnauthorized,
   onDeleted,
+  onNotFound,
 }: EntryActionsProps) {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -64,17 +49,18 @@ function EntryActions({
     setManualUrl("");
     setCopied(false);
 
-    let resolveClipboard!: (blob: Blob) => void;
-    let rejectClipboard!: (reason: unknown) => void;
-    const clipboardData = new Promise<Blob>((resolve, reject) => {
-      resolveClipboard = resolve;
-      rejectClipboard = reject;
-    });
+    let resolveClipboard: ((blob: Blob) => void) | undefined;
+    let rejectClipboard: ((reason: unknown) => void) | undefined;
     let clipboardWriteSucceeded = false;
     let clipboardWrite: Promise<void> | undefined;
 
     if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
       try {
+        const clipboardData = new Promise<Blob>((resolve, reject) => {
+          resolveClipboard = resolve;
+          rejectClipboard = reject;
+        });
+        void clipboardData.catch(() => {});
         clipboardWrite = navigator.clipboard
           .write([new ClipboardItem({ "text/plain": clipboardData })])
           .then(() => {
@@ -90,7 +76,7 @@ function EntryActions({
       const { url } = await api<{ url: string }>(linkEndpoint, {
         method: linkMethod,
       });
-      resolveClipboard(new Blob([url], { type: "text/plain" }));
+      resolveClipboard?.(new Blob([url], { type: "text/plain" }));
 
       if (clipboardWrite) {
         try {
@@ -115,10 +101,13 @@ function EntryActions({
         setMessage("Copy the link from the field below.");
       }
     } catch (cause: unknown) {
-      rejectClipboard(cause);
+      rejectClipboard?.(cause);
       if (cause instanceof ApiError && cause.status === 401) {
         onUnauthorized();
         return;
+      }
+      if (cause instanceof ApiError && cause.status === 404) {
+        onNotFound();
       }
       setMessage(cause instanceof Error ? cause.message : "Unable to create link");
     } finally {
@@ -141,14 +130,14 @@ function EntryActions({
     setCopied(false);
     try {
       await api<{ ok: true }>(deleteEndpoint, { method: "DELETE" });
-      onDeleted();
+      onDeleted(type, id, size);
     } catch (cause: unknown) {
       if (cause instanceof ApiError && cause.status === 401) {
         onUnauthorized();
         return;
       }
       if (cause instanceof ApiError && cause.status === 404) {
-        onDeleted();
+        onNotFound();
         return;
       }
       setMessage(cause instanceof Error ? cause.message : "Unable to delete");
@@ -206,60 +195,22 @@ export default function FolderBrowser({
   refreshSignal,
 }: FolderBrowserProps) {
   const [path, setPath] = useState<Breadcrumb[]>([]);
-  const [contents, setContents] = useState<FolderContents | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const requestVersion = useRef(0);
+  const currentFolderId = path.length > 0 ? path[path.length - 1]!.id : null;
+  const handleFolderNotFound = useCallback(() => setPath([]), []);
+  const folderState = useFolders(
+    currentFolderId,
+    onUnauthorized,
+    handleFolderNotFound,
+  );
+  const lastRefreshSignal = useRef(refreshSignal);
 
   useEffect(() => {
-    const requestId = ++requestVersion.current;
-    let active = true;
-    setLoading(true);
-    setError("");
-
-    const endpoint =
-      path.length === 0
-        ? "/api/files/root"
-        : `/api/files/folder/${path[path.length - 1]!.id}`;
-
-    api<FolderContents>(endpoint)
-      .then((result) => {
-        if (!active || requestId !== requestVersion.current) {
-          return;
-        }
-        setContents(result);
-      })
-      .catch((cause: unknown) => {
-        if (!active || requestId !== requestVersion.current) {
-          return;
-        }
-        if (cause instanceof ApiError && cause.status === 401) {
-          onUnauthorized();
-          return;
-        }
-        if (
-          cause instanceof ApiError &&
-          cause.status === 404 &&
-          path.length > 0
-        ) {
-          setPath([]);
-          return;
-        }
-        setError(
-          cause instanceof Error ? cause.message : "Unable to load folder",
-        );
-      })
-      .finally(() => {
-        if (active && requestId === requestVersion.current) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [path, refreshSignal, refreshVersion, onUnauthorized]);
+    if (lastRefreshSignal.current === refreshSignal) {
+      return;
+    }
+    lastRefreshSignal.current = refreshSignal;
+    folderState.clearAndReload();
+  }, [refreshSignal, folderState.clearAndReload]);
 
   function openFolder(folder: FolderItem) {
     setPath((current) => [...current, { id: folder.id, name: folder.name }]);
@@ -273,10 +224,22 @@ export default function FolderBrowser({
     setPath((current) => current.slice(0, index + 1));
   }
 
-  function reloadCurrentFolder() {
-    setRefreshVersion((version) => version + 1);
+  function removeDeletedItem(
+    type: "file" | "folder",
+    id: number,
+    size: number,
+  ) {
+    folderState.removeItem(
+      type,
+      id,
+      size,
+      path.map((folder) => folder.id),
+    );
   }
 
+  const contents = folderState.listing;
+  const loading = folderState.loading;
+  const error = folderState.error;
   const isEmpty =
     contents !== null &&
     contents.folders.length === 0 &&
@@ -289,7 +252,7 @@ export default function FolderBrowser({
         <button
           className="border border-neutral-600 px-3 py-1 text-sm hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={loading}
-          onClick={reloadCurrentFolder}
+          onClick={folderState.clearAndReload}
           type="button"
         >
           refresh
@@ -318,10 +281,10 @@ export default function FolderBrowser({
         ))}
       </nav>
 
-      {contents && (
+      {folderState.space && (
         <p className="mb-4 text-sm text-neutral-400">
-          Space: {formatBytes(contents.space.used)} /{" "}
-          {formatBytes(contents.space.max)}
+          Space: {formatBytes(folderState.space.used)} /{" "}
+          {formatBytes(folderState.space.max)}
         </p>
       )}
       {loading && (
@@ -357,11 +320,14 @@ export default function FolderBrowser({
                 </span>
                 <EntryActions
                   deleteEndpoint={`/api/files/folder/${folder.id}`}
+                  id={folder.id}
                   linkEndpoint={`/api/files/folder/${folder.id}/link`}
                   linkMethod="POST"
                   name={folder.name}
-                  onDeleted={reloadCurrentFolder}
+                  onDeleted={removeDeletedItem}
+                  onNotFound={folderState.clearAndReload}
                   onUnauthorized={onUnauthorized}
+                  size={folder.size}
                   type="folder"
                 />
               </div>
@@ -381,11 +347,14 @@ export default function FolderBrowser({
                 </span>
                 <EntryActions
                   deleteEndpoint={`/api/files/file/${file.id}`}
+                  id={file.id}
                   linkEndpoint={`/api/files/file/${file.id}/link`}
                   linkMethod="GET"
                   name={file.name}
-                  onDeleted={reloadCurrentFolder}
+                  onDeleted={removeDeletedItem}
+                  onNotFound={folderState.clearAndReload}
                   onUnauthorized={onUnauthorized}
+                  size={file.size}
                   type="file"
                 />
               </div>
