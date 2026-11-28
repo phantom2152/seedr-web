@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -37,12 +38,35 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle, Record<string, never>>(
       [],
     );
 
+    const settle = useCallback((confirmed: boolean) => {
+      const resolve = resolverRef.current;
+      resolverRef.current = null;
+      setRequest(null);
+      resolve?.(confirmed);
+    }, []);
+
     useEffect(() => {
       if (request && dialogRef.current && !dialogRef.current.open) {
         dialogRef.current.returnValue = "";
         dialogRef.current.showModal();
       }
     }, [request]);
+
+    useEffect(() => {
+      function cancelOnNavigation() {
+        if (!resolverRef.current) {
+          return;
+        }
+        if (dialogRef.current?.open) {
+          dialogRef.current.close("cancel");
+        } else {
+          settle(false);
+        }
+      }
+
+      window.addEventListener("popstate", cancelOnNavigation);
+      return () => window.removeEventListener("popstate", cancelOnNavigation);
+    }, [settle]);
 
     useEffect(
       () => () => {
@@ -51,13 +75,6 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle, Record<string, never>>(
       },
       [],
     );
-
-    function settle(confirmed: boolean) {
-      const resolve = resolverRef.current;
-      resolverRef.current = null;
-      setRequest(null);
-      resolve?.(confirmed);
-    }
 
     return (
       <dialog

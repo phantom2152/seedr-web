@@ -3,3 +3,24 @@
 .confirm-dialog::backdrop {
   background: rgb(0 0 0 / 75%);
 }
+
+.task-progress {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid #404040;
+  border-radius: 0;
+  background-color: #171717;
+  color: #a3a3a3;
+}
+
+.task-progress::-webkit-progress-bar {
+  background-color: #171717;
+}
+
+.task-progress::-webkit-progress-value {
+  background-color: #a3a3a3;
+}
+
+.task-progress::-moz-progress-bar {
+  background-color: #a3a3a3;
+}

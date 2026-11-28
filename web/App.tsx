@@ -58,6 +58,27 @@ export default function App() {
   );
 
   useEffect(() => {
+    const firstRunningTask =
+      authState === "authenticated"
+        ? taskState.tasks.find((task) => task.state === "running")
+        : undefined;
+    const progress = firstRunningTask?.progress ?? 0;
+    document.title = firstRunningTask
+      ? `${Math.round(Math.min(100, Math.max(0, progress)))}% · seedr`
+      : "seedr";
+  }, [authState, taskState.tasks]);
+
+  useEffect(() => {
+    if (authState === "unauthenticated") {
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
+  }, [authState]);
+
+  useEffect(() => {
     let active = true;
     api<{ ok: true }>("/api/auth/me")
       .then(() => {

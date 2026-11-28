@@ -10,6 +10,62 @@ type Breadcrumb = {
   name: string;
 };
 
+const HISTORY_PATH_KEY = "seedrFolderPath";
+
+function readHistoryPath(): Breadcrumb[] | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const state = window.history.state;
+  if (typeof state !== "object" || state === null) {
+    return null;
+  }
+  const value = (state as Record<string, unknown>)[HISTORY_PATH_KEY];
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const path: Breadcrumb[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) {
+      return null;
+    }
+    const candidate = entry as Record<string, unknown>;
+    if (
+      typeof candidate.id !== "number" ||
+      !Number.isSafeInteger(candidate.id) ||
+      candidate.id <= 0 ||
+      typeof candidate.name !== "string"
+    ) {
+      return null;
+    }
+    path.push({ id: candidate.id, name: candidate.name });
+  }
+
+  if (path.length === 0) {
+    return window.location.hash === "" ? path : null;
+  }
+
+  const hash = /^#folder=([1-9]\d*)$/.exec(window.location.hash);
+  const current = path[path.length - 1]!;
+  return hash && hash[1] === String(current.id) ? path : null;
+}
+
+function folderUrl(path: Breadcrumb[]) {
+  const base = `${window.location.pathname}${window.location.search}`;
+  const current = path[path.length - 1];
+  return current ? `${base}#folder=${current.id}` : base;
+}
+
+function replaceHistoryWithRoot() {
+  window.history.replaceState(
+    { [HISTORY_PATH_KEY]: [] },
+    "",
+    folderUrl([]),
+  );
+}
+
 type FolderBrowserProps = {
   onUnauthorized: () => void;
   refreshSignal: number;
@@ -22,11 +78,19 @@ type EntryActionsProps = {
   type: "file" | "folder";
   id: number;
   size: number;
+  parentFolderId: number | null;
+  ancestorIds: number[];
   linkEndpoint: string;
   linkMethod: "GET" | "POST";
   deleteEndpoint: string;
   onUnauthorized: () => void;
-  onDeleted: (type: "file" | "folder", id: number, size: number) => void;
+  onDeleted: (
+    type: "file" | "folder",
+    id: number,
+    size: number,
+    parentFolderId: number | null,
+    ancestorIds: number[],
+  ) => void;
   onNotFound: () => void;
   confirm: ConfirmDialogHandle["confirm"];
   notify: Notify;
@@ -37,6 +101,8 @@ function EntryActions({
   type,
   id,
   size,
+  parentFolderId,
+  ancestorIds,
   linkEndpoint,
   linkMethod,
   deleteEndpoint,
@@ -131,6 +197,8 @@ function EntryActions({
   }
 
   async function deleteEntry() {
+    const parentFolderAtClick = parentFolderId;
+    const ancestorsAtClick = [...ancestorIds];
     const confirmation =
       type === "folder"
         ? `Delete "${name}" and everything inside it?`
@@ -145,7 +213,7 @@ function EntryActions({
     setCopied(false);
     try {
       await api<{ ok: true }>(deleteEndpoint, { method: "DELETE" });
-      onDeleted(type, id, size);
+      onDeleted(type, id, size, parentFolderAtClick, ancestorsAtClick);
       notify(`Deleted "${name}".`);
     } catch (cause: unknown) {
       if (cause instanceof ApiError && cause.status === 401) {
@@ -216,10 +284,13 @@ export default function FolderBrowser({
   confirm,
   notify,
 }: FolderBrowserProps) {
-  const [path, setPath] = useState<Breadcrumb[]>([]);
+  const [path, setPath] = useState<Breadcrumb[]>(
+    () => readHistoryPath() ?? [],
+  );
   const currentFolderId = path.length > 0 ? path[path.length - 1]!.id : null;
   const handleFolderNotFound = useCallback(() => {
     notify("Folder no longer exists.", "error");
+    replaceHistoryWithRoot();
     setPath([]);
   }, [notify]);
   const folderState = useFolders(
@@ -230,6 +301,25 @@ export default function FolderBrowser({
   const lastRefreshSignal = useRef(refreshSignal);
 
   useEffect(() => {
+    if (!readHistoryPath()) {
+      replaceHistoryWithRoot();
+    }
+
+    function restoreFromHistory() {
+      const restoredPath = readHistoryPath();
+      if (restoredPath) {
+        setPath(restoredPath);
+      } else {
+        replaceHistoryWithRoot();
+        setPath([]);
+      }
+    }
+
+    window.addEventListener("popstate", restoreFromHistory);
+    return () => window.removeEventListener("popstate", restoreFromHistory);
+  }, []);
+
+  useEffect(() => {
     if (lastRefreshSignal.current === refreshSignal) {
       return;
     }
@@ -238,28 +328,38 @@ export default function FolderBrowser({
   }, [refreshSignal, folderState.clearAndReload]);
 
   function openFolder(folder: FolderItem) {
-    setPath((current) => [...current, { id: folder.id, name: folder.name }]);
+    navigate([...path, { id: folder.id, name: folder.name }]);
   }
 
   function showRoot() {
-    setPath([]);
+    navigate([]);
   }
 
   function showBreadcrumb(index: number) {
-    setPath((current) => current.slice(0, index + 1));
+    navigate(path.slice(0, index + 1));
+  }
+
+  function navigate(nextPath: Breadcrumb[]) {
+    const nextFolderId = nextPath[nextPath.length - 1]?.id ?? null;
+    if (nextFolderId === currentFolderId) {
+      return;
+    }
+    window.history.pushState(
+      { [HISTORY_PATH_KEY]: nextPath },
+      "",
+      folderUrl(nextPath),
+    );
+    setPath(nextPath);
   }
 
   function removeDeletedItem(
     type: "file" | "folder",
     id: number,
     size: number,
+    parentFolderId: number | null,
+    ancestorIds: number[],
   ) {
-    folderState.removeItem(
-      type,
-      id,
-      size,
-      path.map((folder) => folder.id),
-    );
+    folderState.removeItem(type, id, size, parentFolderId, ancestorIds);
   }
 
   const contents = folderState.listing;
@@ -346,6 +446,8 @@ export default function FolderBrowser({
                 <EntryActions
                   deleteEndpoint={`/api/files/folder/${folder.id}`}
                   id={folder.id}
+                  parentFolderId={currentFolderId}
+                  ancestorIds={path.map((ancestor) => ancestor.id)}
                   linkEndpoint={`/api/files/folder/${folder.id}/link`}
                   linkMethod="POST"
                   name={folder.name}
@@ -375,6 +477,8 @@ export default function FolderBrowser({
                 <EntryActions
                   deleteEndpoint={`/api/files/file/${file.id}`}
                   id={file.id}
+                  parentFolderId={currentFolderId}
+                  ancestorIds={path.map((ancestor) => ancestor.id)}
                   linkEndpoint={`/api/files/file/${file.id}/link`}
                   linkMethod="GET"
                   name={file.name}

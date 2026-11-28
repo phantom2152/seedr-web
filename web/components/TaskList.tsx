@@ -99,19 +99,12 @@ export default function TaskList({
                       <span>{size}</span>
                       <span>{progress}%</span>
                     </div>
-                    <div
-                      aria-label={`Progress: ${progress}%`}
-                      className="mt-3 h-2 border border-neutral-700"
-                      role="progressbar"
-                      aria-valuemax={100}
-                      aria-valuemin={0}
-                      aria-valuenow={progress}
-                    >
-                      <div
-                        className="h-full bg-neutral-400"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
+                    <progress
+                      aria-label={`Progress for ${task.name ?? "task"}`}
+                      className="task-progress mt-3 h-2 w-full"
+                      max={100}
+                      value={progress}
+                    />
                     {task.error && (
                       <p className="mt-2 text-sm text-red-400">{task.error}</p>
                     )}

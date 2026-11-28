@@ -153,29 +153,32 @@ export function useFolders(
       type: EntryType,
       id: number,
       size: number,
+      parentFolderId: number | null,
       ancestorIds: number[],
     ) => {
       const currentKey = currentKeyRef.current;
       const reloadAfterInvalidation =
         (inFlightRef.current.get(currentKey) ?? 0) > 0;
+      const parentKey =
+        parentFolderId === null ? ROOT_KEY : String(parentFolderId);
       generationRef.current += 1;
 
-      const currentListing = cacheRef.current.get(currentKey);
-      if (currentListing) {
+      const parentListing = cacheRef.current.get(parentKey);
+      if (parentListing) {
         const nextListing =
           type === "file"
             ? {
-                ...currentListing,
-                files: currentListing.files.filter((file) => file.id !== id),
+                ...parentListing,
+                files: parentListing.files.filter((file) => file.id !== id),
               }
             : {
-                ...currentListing,
-                folders: currentListing.folders.filter(
+                ...parentListing,
+                folders: parentListing.folders.filter(
                   (folder) => folder.id !== id,
                 ),
               };
-        cacheRef.current.set(currentKey, nextListing);
-        if (listingKey === currentKey) {
+        cacheRef.current.set(parentKey, nextListing);
+        if (currentKeyRef.current === parentKey && listingKey === parentKey) {
           setListing(nextListing);
         }
       }
