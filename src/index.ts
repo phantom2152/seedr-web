@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { authMiddleware } from "./middleware/auth";
 import authRoutes from "./routes/auth";
+import tasksRoutes from "./routes/tasks";
 import type { Env } from "./types";
 
 const app = new Hono<Env>();
@@ -22,6 +23,7 @@ app.use("/api/*", async (c, next) => {
 
 app.get("/api/health", (c) => c.json({ ok: true }));
 app.route("/api/auth", authRoutes);
+app.route("/api/tasks", tasksRoutes);
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 export default app;

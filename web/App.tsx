@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Login from "./components/Login";
+import MagnetForm from "./components/MagnetForm";
 import { ApiError, api } from "./lib/api";
 
 type AuthState = "loading" | "unauthenticated" | "authenticated" | "error";
@@ -88,6 +89,7 @@ export default function App() {
           {loggingOut ? "Signing out..." : "Logout"}
         </button>
       </header>
+      <MagnetForm onUnauthorized={() => setAuthState("unauthenticated")} />
       {error && (
         <p
           className="mx-auto mt-6 w-full max-w-3xl text-sm text-red-400"
