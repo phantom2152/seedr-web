@@ -280,6 +280,7 @@ function EntryActions({
               : "copy link"}
       </button>
       <button
+        aria-label={`Delete ${name}`}
         className="btn btn-danger px-2 py-1 text-xs"
         disabled={working}
         onClick={() => void deleteEntry()}

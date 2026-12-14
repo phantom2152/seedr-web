@@ -198,6 +198,7 @@ export default function TaskList({
                       <td className="px-5 py-4 text-right align-top">
                         {task.state === "running" && (
                           <button
+                            aria-label={`Cancel ${task.name ?? "task"}`}
                             className="btn btn-danger px-2 py-1 text-xs"
                             disabled={cancellingId !== null}
                             onClick={() => void cancel(task)}

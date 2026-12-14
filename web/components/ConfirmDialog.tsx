@@ -78,6 +78,7 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle>(
 
     return (
       <dialog
+        aria-labelledby="confirm-message"
         className="confirm-dialog m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-line-strong bg-panel p-0 text-fg"
         onClose={(event) =>
           settle(event.currentTarget.returnValue === "confirm")
@@ -86,7 +87,7 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle>(
       >
         {request && (
           <form method="dialog" className="p-5">
-            <p className="break-words text-sm leading-6">
+            <p className="break-words text-sm leading-6" id="confirm-message">
               <span className="text-accent">?</span> {request.message}
             </p>
             <div className="mt-6 flex justify-end gap-3">
