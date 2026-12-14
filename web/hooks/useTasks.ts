@@ -108,7 +108,9 @@ export function useTasks(enabled: boolean, onUnauthorized: () => void) {
         timer = undefined;
       }
       inFlight = true;
-      setLoading(true);
+      if (!isPoll) {
+        setLoading(true);
+      }
 
       try {
         const response = await api<TasksResponse>("/api/tasks");

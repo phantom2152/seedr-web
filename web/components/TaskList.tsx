@@ -15,6 +15,16 @@ type TaskListProps = {
   notify: Notify;
 };
 
+function stateClass(state: string | null) {
+  if (state === "running") {
+    return "text-good";
+  }
+  if (state && /error|fail|stop/i.test(state)) {
+    return "text-bad";
+  }
+  return "text-muted";
+}
+
 export default function TaskList({
   tasks,
   loading,
@@ -26,7 +36,9 @@ export default function TaskList({
   notify,
 }: TaskListProps) {
   const [cancellingId, setCancellingId] = useState<number | null>(null);
+  const [dismissedWarning, setDismissedWarning] = useState("");
   const visibleTasks = tasks.filter((task) => task.state !== "finished");
+  const showWarning = warning !== "" && warning !== dismissedWarning;
 
   async function cancel(task: Task) {
     if (!(await confirm(`Cancel "${task.name ?? "this task"}"?`, "Cancel task"))) {
@@ -56,75 +68,153 @@ export default function TaskList({
   }
 
   return (
-    <section className="mx-auto mt-8 w-full max-w-3xl">
-      <div className="mb-4 flex items-center justify-between border-b border-neutral-700 pb-3">
-        <h2 className="text-lg font-bold">Tasks</h2>
-        {loading && <span className="text-sm text-neutral-500">Refreshing...</span>}
-      </div>
-      {warning && (
-        <p className="mb-4 border border-amber-800 p-3 text-sm text-amber-300" role="alert">
-          {warning}
-        </p>
-      )}
-      {requestError && (
-        <div className="mb-4 flex items-center justify-between border border-red-900 p-3 text-sm text-red-400">
-          <p role="alert">{requestError}</p>
+    <section className="mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+        <span>
+          tasks <span className="text-dim">·</span> {visibleTasks.length} active
+        </span>
+        <div className="flex items-center gap-3">
+          {loading && <span className="text-dim">refreshing…</span>}
           <button
-            className="ml-4 border border-neutral-600 px-3 py-1 text-neutral-100 hover:bg-neutral-800"
+            className="btn"
+            disabled={loading}
             onClick={onRetry}
             type="button"
           >
+            refresh
+          </button>
+        </div>
+      </div>
+
+      {showWarning && (
+        <div
+          className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-warn/40 p-3 text-sm text-warn"
+          role="alert"
+        >
+          <p>{warning}</p>
+          <button
+            className="btn shrink-0 px-2 py-1 text-xs"
+            onClick={() => setDismissedWarning(warning)}
+            type="button"
+          >
+            dismiss
+          </button>
+        </div>
+      )}
+
+      {requestError && (
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-bad/40 p-3 text-sm text-bad">
+          <p role="alert">{requestError}</p>
+          <button className="btn shrink-0" onClick={onRetry} type="button">
             retry
           </button>
         </div>
       )}
-      {visibleTasks.length > 0 && (
-        <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
-          {visibleTasks.map((task) => {
-            const progress = Math.min(100, Math.max(0, task.progress ?? 0));
-            const size =
-              task.size === null || task.size === 0
-                ? "unknown"
-                : formatBytes(task.size);
 
-            return (
-              <li className="py-4" key={task.id}>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="break-words font-bold">
-                      {task.name ?? "Untitled task"}
-                    </h3>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-400">
-                      <span>{task.state ?? "unknown"}</span>
-                      <span>{size}</span>
-                      <span>{progress}%</span>
-                    </div>
-                    <progress
-                      aria-label={`Progress for ${task.name ?? "task"}`}
-                      className="task-progress mt-3 h-2 w-full"
-                      max={100}
-                      value={progress}
-                    />
-                    {task.error && (
-                      <p className="mt-2 text-sm text-red-400">{task.error}</p>
-                    )}
-                  </div>
-                  {task.state === "running" && (
-                    <button
-                      className="shrink-0 border border-neutral-600 px-3 py-1 text-sm hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={cancellingId !== null}
-                      onClick={() => void cancel(task)}
-                      type="button"
+      <div className="panel mt-4">
+        {visibleTasks.length === 0 ? (
+          <p className="p-6 text-muted">no active tasks.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[42rem] border-collapse text-left">
+              <thead>
+                <tr className="text-sm text-muted">
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    name
+                  </th>
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    state
+                  </th>
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    progress
+                  </th>
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    size
+                  </th>
+                  <th className="px-5 py-3" scope="col">
+                    <span className="sr-only">actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTasks.map((task) => {
+                  const progress = Math.min(
+                    100,
+                    Math.max(0, task.progress ?? 0),
+                  );
+                  const size =
+                    task.size === null || task.size === 0
+                      ? "unknown"
+                      : formatBytes(task.size);
+
+                  return (
+                    <tr
+                      className="border-t border-line hover:bg-hover"
+                      key={task.id}
                     >
-                      {cancellingId === task.id ? "Cancelling..." : "Cancel"}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                      <td className="px-5 py-4 align-top">
+                        <div className="flex gap-3">
+                          <span aria-hidden="true" className="text-dim">
+                            &gt;
+                          </span>
+                          <span className="min-w-0 break-words">
+                            {task.name ?? "Untitled task"}
+                          </span>
+                        </div>
+                        {task.error && (
+                          <p className="mt-1 pl-6 text-sm text-bad">
+                            {task.error}
+                          </p>
+                        )}
+                      </td>
+                      <td
+                        className={`px-5 py-4 align-top ${stateClass(task.state)}`}
+                      >
+                        {task.state ?? "unknown"}
+                      </td>
+                      <td className="w-64 px-5 py-4 align-top">
+                        <div className="flex items-center gap-3">
+                          <div
+                            aria-label={`Progress for ${task.name ?? "task"}`}
+                            aria-valuemax={100}
+                            aria-valuemin={0}
+                            aria-valuenow={Math.round(progress)}
+                            className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
+                            role="progressbar"
+                          >
+                            <div
+                              className="h-full rounded-full bg-accent transition-[width] duration-500"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <span className="w-12 text-right tabular-nums text-info">
+                            {Math.round(progress)}%
+                          </span>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-4 align-top text-muted">
+                        {size}
+                      </td>
+                      <td className="px-5 py-4 text-right align-top">
+                        {task.state === "running" && (
+                          <button
+                            className="btn btn-danger px-2 py-1 text-xs"
+                            disabled={cancellingId !== null}
+                            onClick={() => void cancel(task)}
+                            type="button"
+                          >
+                            {cancellingId === task.id ? "cancelling…" : "cancel"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
