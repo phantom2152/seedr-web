@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { formatBytes } from "../lib/format";
 import { useFolders, type FolderItem } from "../hooks/useFolders";
@@ -9,6 +9,27 @@ type Breadcrumb = {
   id: number;
   name: string;
 };
+
+type SortKey = "name" | "size";
+type SortOrder = "asc" | "desc";
+
+function sortEntries<T extends { name: string; size: number }>(
+  entries: T[],
+  key: SortKey,
+  order: SortOrder,
+): T[] {
+  const direction = order === "asc" ? 1 : -1;
+  return [...entries].sort((a, b) => {
+    const result =
+      key === "size"
+        ? a.size - b.size
+        : a.name.localeCompare(b.name, undefined, {
+            numeric: true,
+            sensitivity: "base",
+          });
+    return result * direction || a.name.localeCompare(b.name);
+  });
+}
 
 const HISTORY_PATH_KEY = "seedrFolderPath";
 
@@ -116,6 +137,14 @@ function EntryActions({
   const [message, setMessage] = useState("");
   const [manualUrl, setManualUrl] = useState("");
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   async function copyLink() {
     setWorking(true);
@@ -235,23 +264,23 @@ function EntryActions({
   }
 
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       <button
-        className="border border-neutral-600 px-2 py-1 text-xs hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+        className="btn px-2 py-1 text-xs"
         disabled={working}
         onClick={() => void copyLink()}
         type="button"
       >
         {working
-          ? "Working..."
+          ? "working…"
           : copied
             ? "copied"
             : type === "folder"
-              ? "zip"
-              : "link"}
+              ? "copy zip"
+              : "copy link"}
       </button>
       <button
-        className="border border-neutral-800 px-2 py-1 text-xs text-red-300 hover:bg-neutral-900 disabled:cursor-not-allowed disabled:opacity-50"
+        className="btn btn-danger px-2 py-1 text-xs"
         disabled={working}
         onClick={() => void deleteEntry()}
         type="button"
@@ -259,15 +288,15 @@ function EntryActions({
         delete
       </button>
       {message && (
-        <p className="w-full break-words text-xs text-red-300" role="alert">
+        <p className="w-full break-words text-right text-xs text-bad" role="alert">
           {message}
         </p>
       )}
       {manualUrl && (
-        <label className="w-full text-xs text-neutral-400">
-          Copy link
+        <label className="w-full text-right text-xs text-muted">
+          copy link
           <input
-            className="mt-1 w-full border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200"
+            className="field mt-1 w-full px-2 py-1 text-fg outline-none"
             onFocus={(event) => event.currentTarget.select()}
             readOnly
             value={manualUrl}
@@ -299,6 +328,8 @@ export default function FolderBrowser({
     handleFolderNotFound,
   );
   const lastRefreshSignal = useRef(refreshSignal);
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
 
   useEffect(() => {
     if (!readHistoryPath()) {
@@ -370,33 +401,43 @@ export default function FolderBrowser({
     contents.folders.length === 0 &&
     contents.files.length === 0;
 
-  return (
-    <section className="mx-auto mt-10 w-full max-w-3xl">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-700 pb-3">
-        <h2 className="text-lg font-bold">Files</h2>
-        <button
-          className="border border-neutral-600 px-3 py-1 text-sm hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={loading}
-          onClick={folderState.clearAndReload}
-          type="button"
-        >
-          refresh
-        </button>
-      </header>
+  const sortedFolders = useMemo(
+    () => sortEntries(contents?.folders ?? [], sortKey, sortOrder),
+    [contents, sortKey, sortOrder],
+  );
+  const sortedFiles = useMemo(
+    () => sortEntries(contents?.files ?? [], sortKey, sortOrder),
+    [contents, sortKey, sortOrder],
+  );
 
-      <nav aria-label="Breadcrumb" className="my-4 flex flex-wrap gap-2 text-sm">
+  return (
+    <section className="mt-6">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+      >
+        <span aria-hidden="true" className="text-accent">
+          $
+        </span>
+        <span className="text-muted">cd</span>
         <button
-          className="text-neutral-300 underline underline-offset-4 hover:text-white"
+          className={
+            path.length === 0 ? "text-accent" : "text-muted hover:text-fg"
+          }
           onClick={showRoot}
           type="button"
         >
-          root
+          ~
         </button>
         {path.map((folder, index) => (
-          <span className="flex min-w-0 gap-2" key={`${folder.id}-${index}`}>
-            <span className="text-neutral-600">/</span>
+          <span className="flex min-w-0 items-center gap-2" key={`${folder.id}-${index}`}>
+            <span className="text-dim">/</span>
             <button
-              className="max-w-full break-words text-neutral-300 underline underline-offset-4 hover:text-white"
+              className={`break-words text-left ${
+                index === path.length - 1
+                  ? "text-accent"
+                  : "text-muted hover:text-fg"
+              }`}
               onClick={() => showBreadcrumb(index)}
               type="button"
             >
@@ -406,95 +447,171 @@ export default function FolderBrowser({
         ))}
       </nav>
 
-      {folderState.space && (
-        <p className="mb-4 text-sm text-neutral-400">
-          Space: {formatBytes(folderState.space.used)} /{" "}
-          {formatBytes(folderState.space.max)}
-        </p>
-      )}
-      {loading && (
-        <p className="py-4 text-sm text-neutral-500">Loading folder...</p>
-      )}
-      {error && (
-        <p className="border border-red-900 p-3 text-sm text-red-400" role="alert">
-          {error}
-        </p>
-      )}
-      {!loading && !error && isEmpty && (
-        <p className="border border-neutral-800 p-4 text-sm text-neutral-500">
-          Empty folder.
-        </p>
-      )}
-      {!loading && !error && contents && !isEmpty && (
-        <ul className="divide-y divide-neutral-800 border-y border-neutral-800">
-          {contents.folders.map((folder) => (
-            <li
-              className="flex min-w-0 flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-              key={`folder-${folder.id}`}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2">
+            sort
+            <select
+              className="select"
+              onChange={(event) => setSortKey(event.currentTarget.value as SortKey)}
+              value={sortKey}
             >
-              <button
-                className="min-w-0 break-words text-left text-neutral-100 underline decoration-neutral-700 underline-offset-4 hover:text-white sm:flex-1"
-                onClick={() => openFolder(folder)}
-                type="button"
-              >
-                {folder.name}
-              </button>
-              <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end">
-                <span className="shrink-0 text-sm text-neutral-400">
-                  {formatBytes(folder.size)}
-                </span>
-                <EntryActions
-                  deleteEndpoint={`/api/files/folder/${folder.id}`}
-                  id={folder.id}
-                  parentFolderId={currentFolderId}
-                  ancestorIds={path.map((ancestor) => ancestor.id)}
-                  linkEndpoint={`/api/files/folder/${folder.id}/link`}
-                  linkMethod="POST"
-                  name={folder.name}
-                  onDeleted={removeDeletedItem}
-                  onNotFound={folderState.clearAndReload}
-                  onUnauthorized={onUnauthorized}
-                  confirm={confirm}
-                  notify={notify}
-                  size={folder.size}
-                  type="folder"
-                />
-              </div>
-            </li>
-          ))}
-          {contents.files.map((file) => (
-            <li
-              className="flex min-w-0 flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-              key={`file-${file.id}`}
+              <option value="name">name</option>
+              <option value="size">size</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            order
+            <select
+              className="select"
+              onChange={(event) =>
+                setSortOrder(event.currentTarget.value as SortOrder)
+              }
+              value={sortOrder}
             >
-              <span className="min-w-0 break-words text-neutral-300 sm:flex-1">
-                {file.name}
-              </span>
-              <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end">
-                <span className="shrink-0 text-sm text-neutral-400">
-                  {formatBytes(file.size)}
-                </span>
-                <EntryActions
-                  deleteEndpoint={`/api/files/file/${file.id}`}
-                  id={file.id}
-                  parentFolderId={currentFolderId}
-                  ancestorIds={path.map((ancestor) => ancestor.id)}
-                  linkEndpoint={`/api/files/file/${file.id}/link`}
-                  linkMethod="GET"
-                  name={file.name}
-                  onDeleted={removeDeletedItem}
-                  onNotFound={folderState.clearAndReload}
-                  onUnauthorized={onUnauthorized}
-                  confirm={confirm}
-                  notify={notify}
-                  size={file.size}
-                  type="file"
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              <option value="asc">asc</option>
+              <option value="desc">desc</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          {contents && (
+            <span>
+              {contents.folders.length} folders <span className="text-dim">·</span>{" "}
+              {contents.files.length} files
+            </span>
+          )}
+          {folderState.space && (
+            <span>
+              {formatBytes(folderState.space.used)} /{" "}
+              {formatBytes(folderState.space.max)}
+            </span>
+          )}
+          <button
+            className="btn"
+            disabled={loading}
+            onClick={folderState.clearAndReload}
+            type="button"
+          >
+            refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="panel mt-4">
+        {loading && (
+          <p className="p-6 text-muted">
+            loading<span className="cursor-blink text-accent">_</span>
+          </p>
+        )}
+        {error && (
+          <p className="p-6 text-bad" role="alert">
+            {error}
+          </p>
+        )}
+        {!loading && !error && isEmpty && (
+          <p className="p-6 text-muted">empty folder.</p>
+        )}
+        {!loading && !error && contents && !isEmpty && (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[36rem] border-collapse text-left">
+              <thead>
+                <tr className="text-sm text-muted">
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    name
+                  </th>
+                  <th className="px-5 py-3 font-normal" scope="col">
+                    size
+                  </th>
+                  <th className="px-5 py-3" scope="col">
+                    <span className="sr-only">actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedFolders.map((folder) => (
+                  <tr
+                    className="border-t border-line hover:bg-hover"
+                    key={`folder-${folder.id}`}
+                  >
+                    <td className="px-5 py-3 align-top">
+                      <div className="flex gap-3">
+                        <span aria-hidden="true" className="text-accent">
+                          &gt;
+                        </span>
+                        <button
+                          className="min-w-0 break-words text-left hover:text-accent"
+                          onClick={() => openFolder(folder)}
+                          type="button"
+                        >
+                          {folder.name}/
+                        </button>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 align-top text-muted">
+                      {formatBytes(folder.size)}
+                    </td>
+                    <td className="px-5 py-3 align-top">
+                      <EntryActions
+                        ancestorIds={path.map((ancestor) => ancestor.id)}
+                        confirm={confirm}
+                        deleteEndpoint={`/api/files/folder/${folder.id}`}
+                        id={folder.id}
+                        linkEndpoint={`/api/files/folder/${folder.id}/link`}
+                        linkMethod="POST"
+                        name={folder.name}
+                        notify={notify}
+                        onDeleted={removeDeletedItem}
+                        onNotFound={folderState.clearAndReload}
+                        onUnauthorized={onUnauthorized}
+                        parentFolderId={currentFolderId}
+                        size={folder.size}
+                        type="folder"
+                      />
+                    </td>
+                  </tr>
+                ))}
+                {sortedFiles.map((file) => (
+                  <tr
+                    className="border-t border-line hover:bg-hover"
+                    key={`file-${file.id}`}
+                  >
+                    <td className="px-5 py-3 align-top">
+                      <div className="flex gap-3">
+                        <span aria-hidden="true" className="text-dim">
+                          ·
+                        </span>
+                        <span className="min-w-0 break-words">{file.name}</span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 align-top text-muted">
+                      {formatBytes(file.size)}
+                    </td>
+                    <td className="px-5 py-3 align-top">
+                      <EntryActions
+                        ancestorIds={path.map((ancestor) => ancestor.id)}
+                        confirm={confirm}
+                        deleteEndpoint={`/api/files/file/${file.id}`}
+                        id={file.id}
+                        linkEndpoint={`/api/files/file/${file.id}/link`}
+                        linkMethod="GET"
+                        name={file.name}
+                        notify={notify}
+                        onDeleted={removeDeletedItem}
+                        onNotFound={folderState.clearAndReload}
+                        onUnauthorized={onUnauthorized}
+                        parentFolderId={currentFolderId}
+                        size={file.size}
+                        type="file"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
