@@ -78,7 +78,7 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle>(
 
     return (
       <dialog
-        className="confirm-dialog m-auto w-[calc(100%-2rem)] max-w-md border border-neutral-600 bg-neutral-950 p-0 font-mono text-neutral-100"
+        className="confirm-dialog m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-line-strong bg-panel p-0 text-fg"
         onClose={(event) =>
           settle(event.currentTarget.returnValue === "confirm")
         }
@@ -86,17 +86,19 @@ const ConfirmDialog = forwardRef<ConfirmDialogHandle>(
       >
         {request && (
           <form method="dialog" className="p-5">
-            <p className="break-words text-sm leading-6">{request.message}</p>
+            <p className="break-words text-sm leading-6">
+              <span className="text-accent">?</span> {request.message}
+            </p>
             <div className="mt-6 flex justify-end gap-3">
               <button
                 autoFocus
-                className="border border-neutral-600 px-3 py-2 hover:bg-neutral-800"
+                className="btn"
                 value="cancel"
               >
-                Cancel
+                cancel
               </button>
               <button
-                className="border border-neutral-400 px-3 py-2 hover:bg-neutral-800"
+                className="btn btn-primary"
                 value="confirm"
               >
                 {request.confirmLabel}
