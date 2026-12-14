@@ -11,7 +11,7 @@ import ToastContainer, {
   type ToastKind,
 } from "./components/ToastContainer";
 import { ApiError, api } from "./lib/api";
-import { useTasks } from "./hooks/useTasks";
+import { useTasks, type AddedTask } from "./hooks/useTasks";
 
 type AuthState = "loading" | "unauthenticated" | "authenticated" | "error";
 
@@ -19,6 +19,8 @@ export default function App() {
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [tab, setTab] = useState<"files" | "tasks">("files");
+  const [authAttempt, setAuthAttempt] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextToastId = useRef(0);
   const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
@@ -103,7 +105,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authAttempt]);
 
   useEffect(
     () => () => {
@@ -126,6 +128,17 @@ export default function App() {
     setToasts([]);
   }, [authState]);
 
+  function retryAuth() {
+    setError("");
+    setAuthState("loading");
+    setAuthAttempt((attempt) => attempt + 1);
+  }
+
+  function handleAdded(task: AddedTask) {
+    taskState.onAdded(task);
+    setTab("tasks");
+  }
+
   async function logout() {
     setError("");
     setLoggingOut(true);
@@ -145,8 +158,10 @@ export default function App() {
 
   if (authState === "loading") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-neutral-950 p-6 font-mono text-neutral-100">
-        <p>Loading...</p>
+      <main className="flex min-h-screen items-center justify-center bg-canvas p-6 text-muted">
+        <p>
+          loading<span className="cursor-blink text-accent">_</span>
+        </p>
       </main>
     );
   }
@@ -157,56 +172,98 @@ export default function App() {
 
   if (authState === "error") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-neutral-950 p-6 font-mono text-neutral-100">
-        <p className="text-red-400" role="alert">
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas p-6">
+        <p className="text-bad" role="alert">
           {error}
         </p>
+        <button className="btn" onClick={retryAuth} type="button">
+          retry
+        </button>
       </main>
     );
   }
 
+  const activeTaskCount = taskState.tasks.filter(
+    (task) => task.state !== "finished",
+  ).length;
+
   return (
-    <main className="min-h-screen bg-neutral-950 p-6 font-mono text-neutral-100">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between border-b border-neutral-700 pb-4">
-        <h1 className="text-2xl font-bold">seedr</h1>
+    <main className="min-h-screen bg-canvas px-4 py-6 text-fg sm:px-8 sm:py-8 lg:px-12">
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold tracking-tight">
+          <span className="text-accent">&gt;</span> seedr
+          <span className="cursor-blink text-accent">_</span>
+        </h1>
+        <div className="flex items-center gap-4 text-sm text-muted">
+          <span className="hidden sm:inline">cloud torrent · files / tasks</span>
+          <button
+            className="btn"
+            disabled={loggingOut}
+            onClick={logout}
+            type="button"
+          >
+            {loggingOut ? "signing out…" : "logout"}
+          </button>
+        </div>
+      </header>
+
+      <div className="mt-8">
+        <MagnetForm
+          notify={notify}
+          onAdded={handleAdded}
+          onUnauthorized={handleUnauthorized}
+        />
+      </div>
+
+      <div
+        aria-label="Sections"
+        className="mt-8 flex gap-1 border-b border-line"
+        role="tablist"
+      >
         <button
-          className="border border-neutral-500 px-3 py-2 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={loggingOut}
-          onClick={logout}
+          aria-selected={tab === "files"}
+          className="tab"
+          onClick={() => setTab("files")}
+          role="tab"
           type="button"
         >
-          {loggingOut ? "Signing out..." : "Logout"}
+          files
         </button>
-      </header>
-      <MagnetForm
-        notify={notify}
-        onAdded={taskState.onAdded}
-        onUnauthorized={handleUnauthorized}
-      />
-      <TaskList
-        confirm={confirmAction}
-        loading={taskState.loading}
-        notify={notify}
-        onCancel={taskState.cancelTask}
-        onRetry={taskState.retry}
-        requestError={taskState.requestError}
-        tasks={taskState.tasks}
-        warning={taskState.warning}
-      />
-      <FolderBrowser
-        confirm={confirmAction}
-        notify={notify}
-        onUnauthorized={handleUnauthorized}
-        refreshSignal={taskState.completionVersion}
-      />
-      {error && (
-        <p
-          className="mx-auto mt-6 w-full max-w-3xl text-sm text-red-400"
-          role="alert"
+        <button
+          aria-selected={tab === "tasks"}
+          className="tab"
+          onClick={() => setTab("tasks")}
+          role="tab"
+          type="button"
         >
-          {error}
-        </p>
-      )}
+          tasks
+          {activeTaskCount > 0 && (
+            <span className="ml-2 text-xs text-accent">{activeTaskCount}</span>
+          )}
+        </button>
+      </div>
+
+      <div hidden={tab !== "tasks"} role="tabpanel">
+        <TaskList
+          confirm={confirmAction}
+          loading={taskState.loading}
+          notify={notify}
+          onCancel={taskState.cancelTask}
+          onRetry={taskState.retry}
+          requestError={taskState.requestError}
+          tasks={taskState.tasks}
+          warning={taskState.warning}
+        />
+      </div>
+      <div hidden={tab !== "files"} role="tabpanel">
+        <FolderBrowser
+          confirm={confirmAction}
+          notify={notify}
+          onUnauthorized={handleUnauthorized}
+          refreshSignal={taskState.completionVersion}
+        />
+      </div>
+
       <ConfirmDialog ref={confirmDialogRef} />
       <ToastContainer onDismiss={dismissToast} toasts={toasts} />
     </main>

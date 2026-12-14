@@ -50,28 +50,33 @@ export default function MagnetForm({
   }
 
   return (
-    <section className="mx-auto mt-8 w-full max-w-3xl border border-neutral-700 p-6">
-      <form className="flex flex-col gap-3 sm:flex-row" onSubmit={submit}>
-        <input
-          aria-label="Magnet link"
-          className="min-w-0 flex-1 border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100 outline-none focus:border-neutral-400"
-          disabled={submitting}
-          onChange={(event) => setMagnet(event.currentTarget.value)}
-          placeholder="magnet:?xt=urn:btih:..."
-          required
-          type="text"
-          value={magnet}
-        />
+    <section>
+      <form className="flex gap-3" onSubmit={submit}>
+        <label className="field flex min-w-0 flex-1 items-center gap-3 px-4 py-3">
+          <span aria-hidden="true" className="text-accent">
+            $
+          </span>
+          <input
+            aria-label="Magnet link"
+            className="min-w-0 flex-1 bg-transparent text-fg outline-none placeholder:text-dim"
+            disabled={submitting}
+            onChange={(event) => setMagnet(event.currentTarget.value)}
+            placeholder="magnet:?xt=urn:btih:..."
+            required
+            type="text"
+            value={magnet}
+          />
+        </label>
         <button
-          className="border border-neutral-500 px-4 py-2 text-neutral-100 hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn btn-primary px-6"
           disabled={submitting}
           type="submit"
         >
-          {submitting ? "Adding..." : "add"}
+          {submitting ? "adding…" : "add ↵"}
         </button>
       </form>
       {error && (
-        <p className="mt-4 text-sm text-red-400" role="alert">
+        <p className="mt-3 text-sm text-bad" role="alert">
           {error}
         </p>
       )}

@@ -96,13 +96,8 @@ filesRoutes.post("/folder/:id/link", async (c) => {
 });
 
 filesRoutes.get("/folder/:id", async (c) => {
-  const rawId = c.req.param("id");
-  if (!/^\d+$/.test(rawId)) {
-    return c.json({ error: "Invalid folder id" }, 400);
-  }
-
-  const id = Number(rawId);
-  if (!Number.isSafeInteger(id)) {
+  const id = validEntryId(c.req.param("id"));
+  if (id === null) {
     return c.json({ error: "Invalid folder id" }, 400);
   }
 
