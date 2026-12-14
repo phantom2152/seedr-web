@@ -13,6 +13,10 @@ type Breadcrumb = {
 type SortKey = "name" | "size";
 type SortOrder = "asc" | "desc";
 
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 function sortEntries<T extends { name: string; size: number }>(
   entries: T[],
   key: SortKey,
@@ -478,8 +482,8 @@ export default function FolderBrowser({
         <div className="flex flex-wrap items-center gap-4">
           {contents && (
             <span>
-              {contents.folders.length} folders <span className="text-dim">·</span>{" "}
-              {contents.files.length} files
+              {plural(contents.folders.length, "folder")} <span className="text-dim">·</span>{" "}
+              {plural(contents.files.length, "file")}
             </span>
           )}
           {folderState.space && (
@@ -521,7 +525,7 @@ export default function FolderBrowser({
                   <th className="px-5 py-3 font-normal" scope="col">
                     name
                   </th>
-                  <th className="px-5 py-3 font-normal" scope="col">
+                  <th className="w-40 px-5 py-3 font-normal" scope="col">
                     size
                   </th>
                   <th className="px-5 py-3" scope="col">
